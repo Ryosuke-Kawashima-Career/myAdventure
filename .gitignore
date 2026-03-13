@@ -22,6 +22,7 @@ bin/
 
 ### AI Agent ###
 .claude
+.gemini
 
 ### NetBeans ###
 /nbproject/private/
