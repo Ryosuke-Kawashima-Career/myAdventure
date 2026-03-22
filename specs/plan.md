@@ -207,19 +207,23 @@ erDiagram
 **Goal**: User sees confirmed reservations as a chronological schedule with procedures.
 
 **Backend**
-- [ ] Implement `Reservation` JPA entity + `ReservationRepository`
-- [ ] Implement `ItineraryService` — fetch reservations, sort chronologically, attach procedure notes
-- [ ] Procedure notes: static rules per ServiceType (e.g., "Check in 2 h before flight", "Confirm hotel arrival time")
-- [ ] Implement `GET /api/itinerary/{sessionId}`
-- [ ] Unit tests: `ItineraryServiceTest`
+- [x] Implement `Reservation` JPA entity + `ReservationRepository`
+- [x] Implement `ItineraryService` — fetch reservations, sort chronologically, attach procedure notes
+- [x] Procedure notes: static rules per ServiceType (e.g., "Check in 2 h before flight", "Confirm hotel arrival time")
+- [x] Implement `GET /api/itinerary/{sessionId}`
+- [x] Unit tests: `ItineraryServiceTest`
 
 **Frontend**
-- [ ] `ItineraryTimeline` component — vertical timeline grouped by date
-- [ ] Each entry shows: time, service type icon, summary, price, procedure checklist
-- [ ] Itinerary page: fetch and render timeline
-- [ ] Component tests: `ItineraryTimeline.test.tsx`
+- [x] `ItineraryTimeline` component — vertical timeline grouped by date
+- [x] Each entry shows: time, service type icon, summary, price, procedure checklist
+- [x] Itinerary page: fetch and render timeline
+- [x] Component tests: `ItineraryTimeline.test.tsx`
 
 **Exit criteria**: Confirmed bookings appear in chronological order with pre-trip and in-trip checklists visible.
+
+#### Phase 2 - Modification
+- [x] Change the color theme so that the texts are visible on the background. Currently, the letters are white-like color and unvisible.
+- [x] Raise an error to notify when the user inputs the return date prior to its departure date. Show the message to prompt the user to input the dates logically correctly.
 
 ---
 

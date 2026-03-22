@@ -19,3 +19,18 @@ export interface SearchParams {
   returnDate?: string;
   serviceTypes?: ServiceType[];
 }
+
+export interface ItineraryItem {
+  id: string;
+  serviceType: ServiceType;
+  summary: string;
+  origin: string;
+  destination: string;
+  serviceDateTime: string; // ISO string
+  price: number;
+  currency: string;
+  details: string;
+  status: string;
+  bookedAt: string;
+  procedures: string[];
+}

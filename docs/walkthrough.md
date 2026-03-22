@@ -322,8 +322,232 @@ myAdventure/
 
 ---
 
-## What's Next (Phase 2 — Cart & Booking)
+## Phase 2 — Itinerary View (F-09 – F-11)
 
-- Backend: `CartItem` JPA entity, `CartRepository`, `CartService`, `BookingService`, `POST /api/bookings`
-- Frontend: Wire "Confirm Booking" button on cart page to `POST /api/bookings`, update itinerary
-- Tests: `CartServiceTest`, `BookingServiceTest`
+### Goals
+User can view confirmed reservations as a chronological schedule, with per-service-type procedure checklists (pre-trip and in-trip).
+
+### Data Flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant FE as Frontend (Next.js)
+    participant BE as Backend (Spring Boot)
+    participant DB as H2 (Reservations)
+
+    User->>FE: Navigate to /itinerary
+    FE->>BE: GET /api/itinerary/demo-session
+    BE->>DB: findBySessionIdAndStatusNot("demo-session", "CANCELLED")
+    DB-->>BE: List<Reservation> (sorted by serviceDateTime)
+    BE-->>FE: JSON array of ItineraryItemDTO (+ procedures)
+    FE-->>User: Vertical timeline grouped by date
+```
+
+---
+
+### Backend Implementation
+
+#### New files
+
+| File | Purpose |
+|------|---------|
+| `model/Reservation.java` | JPA entity — mirrors `RESERVATION` table from data model |
+| `repository/ReservationRepository.java` | `findBySessionIdAndStatusNot` derived query |
+| `dto/ItineraryItemDTO.java` | Response record — adds `procedures` list to reservation fields |
+| `service/ItineraryService.java` | Fetch → filter CANCELLED → sort chronologically → attach procedures |
+| `controller/ItineraryController.java` | `GET /api/itinerary/{sessionId}` |
+| `config/DataInitializer.java` | Seeds 4 demo reservations for `"demo-session"` on startup |
+
+#### `Reservation` entity (Lombok + JPA)
+```java
+@Entity
+@Table(name = "reservations")
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+public class Reservation {
+    @Id private String id;
+    private String sessionId;
+    @Enumerated(EnumType.STRING) private ServiceType serviceType;
+    private String externalId, summary, currency, origin, destination, details, status;
+    @Column(precision = 10, scale = 2) private BigDecimal price;
+    private LocalDateTime serviceDateTime, bookedAt;
+}
+```
+
+#### `ItineraryService` — procedure attachment
+```java
+private static final Map<ServiceType, List<String>> PROCEDURES = Map.of(
+    FLIGHT,     List.of("Check in online 24 h before departure", "Arrive at airport 2 h early", "Gate closes 30 min before departure"),
+    HOTEL,      List.of("Confirm reservation 24 h before arrival", "Standard check-in: 3:00 PM", "Standard check-out: 11:00 AM"),
+    RESTAURANT, List.of("Confirm reservation the day before", "Arrive 5 min before booking time", "Cancellation: notify at least 2 h ahead"),
+    TRANSIT,    List.of("Validate ticket before boarding", "Check platform / line number", "Allow extra time during peak hours")
+);
+
+public List<ItineraryItemDTO> getItinerary(String sessionId) {
+    return reservationRepository
+        .findBySessionIdAndStatusNot(sessionId, "CANCELLED")
+        .stream()
+        .sorted(Comparator.comparing(Reservation::getServiceDateTime))
+        .map(this::toDTO)
+        .collect(Collectors.toList());
+}
+```
+
+#### `GET /api/itinerary/{sessionId}` endpoint
+```
+GET /api/itinerary/demo-session
+→ 200 OK  [ { id, serviceType, summary, serviceDateTime, price, procedures: [...] }, … ]
+```
+
+#### `DataInitializer` — demo seed data
+Seeds 4 `CONFIRMED` reservations for `"demo-session"` on application startup:
+
+| Service | Summary | Date |
+|---------|---------|------|
+| FLIGHT | NYC → TYO (Economy) | Apr 1, 09:00 |
+| TRANSIT | Narita Airport → City Centre | Apr 1, 21:30 |
+| HOTEL | Grand Hotel Tokyo | Apr 1, 15:00 |
+| RESTAURANT | Sushi Saito Tokyo | Apr 2, 19:00 |
+
+#### Unit Tests (`ItineraryServiceTest`) — 4 tests, all pass
+```
+> Task :test — 4 tests passed (SearchServiceTest × 2 + ItineraryServiceTest × 4 = 6 total)
+BUILD SUCCESSFUL
+```
+
+Tests cover:
+1. `returnsSortedChronologically` — later hotel after earlier flight
+2. `attachesProceduresPerServiceType` — FLIGHT gets the flight checklist
+3. `excludesCancelledReservations` — repository called with `statusNot="CANCELLED"`
+4. `returnsEmptyList_whenNoReservations` — unknown session returns `[]`
+
+---
+
+### Frontend Implementation
+
+#### New / updated files
+
+| File | Change |
+|------|--------|
+| `lib/types.ts` | Added `ItineraryItem` interface (+ `procedures: string[]`) |
+| `lib/api.ts` | Added `getItinerary(sessionId)` fetch function |
+| `components/ItineraryTimeline.tsx` | New — vertical timeline component |
+| `app/itinerary/page.tsx` | Replaced placeholder with live data fetch + timeline render |
+| `jest.config.js` | New — Jest + next/jest config |
+| `jest.setup.ts` | New — imports `@testing-library/jest-dom` |
+| `__tests__/ItineraryTimeline.test.tsx` | New — 5 component tests |
+
+#### `ItineraryItem` type
+```typescript
+export interface ItineraryItem {
+  id: string;
+  serviceType: ServiceType;
+  summary: string;
+  origin: string;
+  destination: string;
+  serviceDateTime: string;  // ISO string
+  price: number;
+  currency: string;
+  details: string;
+  status: string;
+  bookedAt: string;
+  procedures: string[];
+}
+```
+
+#### `ItineraryTimeline.tsx` — component structure
+```
+ItineraryTimeline
+├── Groups items by date (YYYY-MM-DD key)
+├── Sorted date headers (h2 — e.g. "Wednesday, April 1, 2026")
+└── Per item:
+    ├── Color-coded timeline dot (service type color)
+    ├── Service type badge + time
+    ├── Summary + details + price
+    └── Procedure checklist (☐ items)
+```
+
+#### Component Tests (`ItineraryTimeline.test.tsx`) — 5 tests, all pass
+```
+PASS __tests__/ItineraryTimeline.test.tsx
+  ✓ renders a timeline item with summary and details
+  ✓ renders procedure checklist items
+  ✓ groups items under separate date headers
+  ✓ renders nothing when items array is empty
+  ✓ displays price and currency
+
+Tests: 5 passed, 5 total
+```
+
+---
+
+### Exit Criteria ✅
+- `GET /api/itinerary/demo-session` returns 4 items sorted chronologically
+- Items grouped into two date sections (Apr 1 and Apr 2)
+- Each item shows: service type badge, time, summary, details, price, procedure checklist
+
+---
+
+## Directory Structure After Phase 2
+
+```
+myAdventure/
+├── backend/
+│   └── src/main/java/com/myadventure/
+│       ├── config/
+│       │   ├── CorsConfig.java
+│       │   └── DataInitializer.java        # ← new: seeds demo-session reservations
+│       ├── controller/
+│       │   ├── HealthController.java
+│       │   ├── SearchController.java
+│       │   └── ItineraryController.java    # ← new: GET /api/itinerary/{sessionId}
+│       ├── dto/
+│       │   ├── CandidateDTO.java
+│       │   ├── SearchRequestDTO.java
+│       │   └── ItineraryItemDTO.java       # ← new: includes procedures[]
+│       ├── model/
+│       │   ├── enums/ServiceType.java
+│       │   └── Reservation.java            # ← new: JPA entity
+│       ├── repository/
+│       │   └── ReservationRepository.java  # ← new: findBySessionIdAndStatusNot
+│       ├── service/
+│       │   ├── SearchService.java
+│       │   └── ItineraryService.java       # ← new: sort + attach procedures
+│       └── BackendApplication.java
+│   └── src/test/java/com/myadventure/service/
+│       ├── SearchServiceTest.java          # 2 tests ✅
+│       └── ItineraryServiceTest.java       # ← new: 4 tests ✅
+│
+├── frontend/
+│   ├── __tests__/
+│   │   └── ItineraryTimeline.test.tsx      # ← new: 5 tests ✅
+│   ├── app/
+│   │   ├── layout.tsx
+│   │   ├── page.tsx
+│   │   ├── cart/page.tsx
+│   │   └── itinerary/page.tsx              # ← replaced placeholder with live UI
+│   ├── components/
+│   │   ├── CandidateCard.tsx
+│   │   ├── ItineraryTimeline.tsx           # ← new: vertical timeline
+│   │   ├── NavBar.tsx
+│   │   └── SearchForm.tsx
+│   ├── lib/
+│   │   ├── api.ts                          # ← added getItinerary()
+│   │   ├── store.ts
+│   │   └── types.ts                        # ← added ItineraryItem interface
+│   ├── jest.config.js                      # ← new
+│   └── jest.setup.ts                       # ← new
+│
+└── specs/
+    ├── user_story.md
+    ├── requirements.md
+    └── plan.md                             # Phase 0–2 checkboxes ticked ✅
+```
+
+---
+
+## What's Next (Phase 3 — Schedule Adjustment)
+
+- Backend: `PATCH /api/bookings/{id}`, `DELETE /api/bookings/{id}`, `GET /api/search/alternatives`
+- Frontend: Edit/Cancel buttons on itinerary, edit modal, alternatives panel
+- Tests: `BookingModificationServiceTest`

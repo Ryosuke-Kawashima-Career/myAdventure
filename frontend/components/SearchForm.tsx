@@ -16,18 +16,43 @@ interface Props {
 const ALL_TYPES: ServiceType[] = ['FLIGHT', 'HOTEL', 'RESTAURANT', 'TRANSIT'];
 const LABELS: Record<ServiceType, string> = { FLIGHT: '✈ Flights', HOTEL: '🏨 Hotels', RESTAURANT: '🍽 Restaurants', TRANSIT: '🚌 Transit' };
 
+const INPUT = 'w-full border rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:ring-2 focus:ring-blue-500 outline-none';
+
 export default function SearchForm({ onSearch, loading }: Props) {
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
   const [departureDate, setDepartureDate] = useState('');
   const [returnDate, setReturnDate] = useState('');
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([...ALL_TYPES]);
+  const [dateError, setDateError] = useState('');
 
   const toggleType = (t: ServiceType) =>
     setServiceTypes(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
 
+  const handleReturnDateChange = (value: string) => {
+    setReturnDate(value);
+    if (value && departureDate && value <= departureDate) {
+      setDateError('Return date must be after the departure date.');
+    } else {
+      setDateError('');
+    }
+  };
+
+  const handleDepartureDateChange = (value: string) => {
+    setDepartureDate(value);
+    if (returnDate && value && returnDate <= value) {
+      setDateError('Return date must be after the departure date.');
+    } else {
+      setDateError('');
+    }
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (returnDate && departureDate && returnDate <= departureDate) {
+      setDateError('Return date must be after the departure date.');
+      return;
+    }
     onSearch({ origin, destination, departureDate, returnDate: returnDate || undefined, serviceTypes });
   };
 
@@ -37,22 +62,25 @@ export default function SearchForm({ onSearch, loading }: Props) {
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">From</label>
           <input value={origin} onChange={e => setOrigin(e.target.value)} required
-            placeholder="e.g. New York" className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            placeholder="e.g. New York" className={INPUT} />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">To</label>
           <input value={destination} onChange={e => setDestination(e.target.value)} required
-            placeholder="e.g. Tokyo" className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+            placeholder="e.g. Tokyo" className={INPUT} />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Departure</label>
-          <input type="date" value={departureDate} onChange={e => setDepartureDate(e.target.value)} required
-            className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          <input type="date" value={departureDate} onChange={e => handleDepartureDateChange(e.target.value)} required
+            className={INPUT} />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Return (optional)</label>
-          <input type="date" value={returnDate} onChange={e => setReturnDate(e.target.value)}
-            className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          <input type="date" value={returnDate} onChange={e => handleReturnDateChange(e.target.value)}
+            className={`${INPUT} ${dateError ? 'border-red-400 focus:ring-red-400' : ''}`} />
+          {dateError && (
+            <p className="mt-1 text-xs text-red-600">{dateError}</p>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -63,7 +91,7 @@ export default function SearchForm({ onSearch, loading }: Props) {
           </button>
         ))}
       </div>
-      <button type="submit" disabled={loading}
+      <button type="submit" disabled={loading || !!dateError}
         className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2 rounded-lg transition">
         {loading ? 'Searching…' : 'Search'}
       </button>
